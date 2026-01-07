@@ -133,6 +133,7 @@ class ScheduleCreateModal(ui.Modal, title="일정 생성"):
         table_cog = self.bot.get_cog("TableViews")
         if table_cog:
             await table_cog.update_deadline_table()
+            await table_cog.update_due_table()
 
         await interaction.followup.send(f"일정 포스트가 생성되었습니다: {thread.mention}", ephemeral=True)
 
@@ -247,6 +248,7 @@ class ScheduleEditModal(ui.Modal, title="일정 수정"):
         table_cog = self.bot.get_cog("TableViews")
         if table_cog:
             await table_cog.update_deadline_table()
+            await table_cog.update_due_table()
 
         await interaction.followup.send("일정이 수정되었습니다.", ephemeral=True)
 

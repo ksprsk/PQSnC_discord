@@ -10,6 +10,21 @@ class Events(commands.Cog):
         self.bot = bot
 
     @commands.Cog.listener()
+    async def on_guild_channel_update(self, before, after):
+        """과제 채널 카테고리 이동 감지"""
+        if not isinstance(after, discord.TextChannel):
+            return
+
+        was_project = before.category_id == config.PROJECT_CATEGORY_ID
+        is_project = after.category_id == config.PROJECT_CATEGORY_ID
+
+        # 과제 카테고리 출입 시 테이블 갱신
+        if was_project != is_project:
+            table_cog = self.bot.get_cog("TableViews")
+            if table_cog:
+                await table_cog.update_task_table()
+
+    @commands.Cog.listener()
     async def on_guild_channel_delete(self, channel):
         """과제 채널 삭제 감지"""
         if not isinstance(channel, discord.TextChannel):
@@ -39,6 +54,7 @@ class Events(commands.Cog):
         table_cog = self.bot.get_cog("TableViews")
         if table_cog:
             await table_cog.update_deadline_table()
+            await table_cog.update_due_table()
 
     @commands.Cog.listener()
     async def on_thread_update(self, before, after):
@@ -58,6 +74,7 @@ class Events(commands.Cog):
             table_cog = self.bot.get_cog("TableViews")
             if table_cog:
                 await table_cog.update_deadline_table()
+                await table_cog.update_due_table()
 
 
 async def setup(bot):

@@ -94,6 +94,7 @@ class Scanner(commands.Cog):
             (config.CONTROL_CHANNEL_ID, "control_panel"),
             (config.TASK_TABLE_CHANNEL_ID, "task_table"),
             (config.DEADLINE_TABLE_CHANNEL_ID, "deadline_table"),
+            (config.DUE_TABLE_CHANNEL_ID, "due_table"),
             (config.BACKUP_CHANNEL_ID, "backup"),
         ]
 

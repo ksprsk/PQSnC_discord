@@ -7,7 +7,8 @@ from collections import defaultdict
 
 import config
 import database
-from utils import safe_edit_or_create, safe_get_channel
+from utils import safe_edit_or_create
+from table_renderer import TableRenderer, build_task_table_html, build_deadline_table_html, build_due_table_html
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +159,7 @@ class TableViews(commands.Cog):
             pass
 
     async def update_task_table(self):
-        """참여 과제 및 업무 테이블 업데이트"""
+        """참여 과제 및 업무 테이블 업데이트 (이미지)"""
         try:
             # 데이터 수집
             project_data = await self.get_project_data()
@@ -172,55 +173,50 @@ class TableViews(commands.Cog):
             # 모든 유저 수집
             all_users = sorted(set(project_data.keys()) | set(user_tasks.keys()))
 
+            view = TaskTableView(self.bot)
+
             if not all_users:
                 embed = discord.Embed(
                     title="📋 참여 과제 및 업무",
                     description="데이터가 없습니다.",
                     color=discord.Color.blue()
                 )
-                embeds = [embed]
+                await safe_edit_or_create(
+                    self.bot,
+                    config.TASK_TABLE_CHANNEL_ID,
+                    "task_table",
+                    embeds=embed,
+                    view=view
+                )
             else:
-                embeds = []
-                # 7명씩 chunk (헤더 3개 + 유저당 3개 = 최대 24개)
-                for i in range(0, len(all_users), 7):
-                    chunk = all_users[i:i+7]
-                    embed = discord.Embed(color=discord.Color.blue())
+                # members_data 구성
+                members_data = []
+                for name in all_users:
+                    projects = project_data.get(name, [])
+                    tasks = user_tasks.get(name, [])
+                    members_data.append({
+                        "name": name,
+                        "projects": projects,
+                        "tasks": tasks
+                    })
 
-                    if i == 0:
-                        embed.title = "📋 참여 과제 및 업무"
+                # HTML 생성 및 렌더링
+                html = build_task_table_html(members_data, "📋 참여 과제 및 업무")
+                buffer = await TableRenderer.render(html)
+                file = discord.File(buffer, filename="task_table.png")
 
-                    # 헤더
-                    embed.add_field(name="이름", value="───", inline=True)
-                    embed.add_field(name="과제", value="───", inline=True)
-                    embed.add_field(name="업무", value="───", inline=True)
-
-                    # 유저별 3 fields
-                    for name in chunk:
-                        projects = project_data.get(name, [])
-                        tasks = user_tasks.get(name, [])
-
-                        projects_str = "\n".join(projects) if projects else "-"
-                        tasks_str = "\n".join(tasks) if tasks else "-"
-
-                        embed.add_field(name=name, value="\u200b", inline=True)
-                        embed.add_field(name=projects_str, value="\u200b", inline=True)
-                        embed.add_field(name=tasks_str, value="\u200b", inline=True)
-
-                    embeds.append(embed)
-
-            view = TaskTableView(self.bot)
-            await safe_edit_or_create(
-                self.bot,
-                config.TASK_TABLE_CHANNEL_ID,
-                "task_table",
-                embeds,
-                view
-            )
+                await safe_edit_or_create(
+                    self.bot,
+                    config.TASK_TABLE_CHANNEL_ID,
+                    "task_table",
+                    view=view,
+                    file=file
+                )
         except Exception as e:
             logger.error(f"테이블 업데이트 실패: {e}")
 
     async def update_deadline_table(self):
-        """개인 마감 기한 테이블 업데이트"""
+        """개인 마감 기한 테이블 업데이트 (이미지)"""
         try:
             # 데이터 수집
             schedule_data = await self.get_schedule_data()
@@ -234,55 +230,142 @@ class TableViews(commands.Cog):
             # 모든 유저 수집
             all_users = sorted(set(schedule_data.keys()) | set(user_deadlines.keys()))
 
+            view = DeadlineTableView(self.bot)
+
             if not all_users:
                 embed = discord.Embed(
                     title="📅 개인 마감 기한",
                     description="데이터가 없습니다.",
                     color=discord.Color.green()
                 )
-                embeds = [embed]
+                await safe_edit_or_create(
+                    self.bot,
+                    config.DEADLINE_TABLE_CHANNEL_ID,
+                    "deadline_table",
+                    embeds=embed,
+                    view=view
+                )
             else:
-                embeds = []
-                # 11명씩 chunk (헤더 2개 + 유저당 2개 = 최대 24개)
-                for i in range(0, len(all_users), 11):
-                    chunk = all_users[i:i+11]
-                    embed = discord.Embed(color=discord.Color.green())
+                # members_data 구성
+                members_data = []
+                for name in all_users:
+                    schedules = schedule_data.get(name, [])
+                    deadlines = user_deadlines.get(name, [])
+                    all_items = schedules + deadlines
+                    members_data.append({
+                        "name": name,
+                        "deadlines": all_items
+                    })
 
-                    if i == 0:
-                        embed.title = "📅 개인 마감 기한"
+                # HTML 생성 및 렌더링
+                html = build_deadline_table_html(members_data, "📅 개인 마감 기한")
+                buffer = await TableRenderer.render(html)
+                file = discord.File(buffer, filename="deadline_table.png")
 
-                    # 헤더
-                    embed.add_field(name="이름", value="───", inline=True)
-                    embed.add_field(name="마감 항목", value="───", inline=True)
-
-                    # 유저별 2 fields
-                    for name in chunk:
-                        schedules = schedule_data.get(name, [])
-                        deadlines = user_deadlines.get(name, [])
-                        all_items = schedules + deadlines
-
-                        items_str = "\n".join(all_items) if all_items else "-"
-
-                        embed.add_field(name=name, value="\u200b", inline=True)
-                        embed.add_field(name=items_str, value="\u200b", inline=True)
-
-                    embeds.append(embed)
-
-            view = DeadlineTableView(self.bot)
-            await safe_edit_or_create(
-                self.bot,
-                config.DEADLINE_TABLE_CHANNEL_ID,
-                "deadline_table",
-                embeds,
-                view
-            )
+                await safe_edit_or_create(
+                    self.bot,
+                    config.DEADLINE_TABLE_CHANNEL_ID,
+                    "deadline_table",
+                    view=view,
+                    file=file
+                )
         except Exception as e:
             logger.error(f"마감 테이블 업데이트 실패: {e}")
+
+    async def get_active_projects(self) -> list:
+        """진행중 포스트에서 과제 정보 수집 (과제 중심)"""
+        guild = self.bot.get_guild(config.GUILD_ID)
+        if not guild:
+            return []
+
+        forum = guild.get_channel(config.FORUM_CHANNEL_ID)
+        if not forum or not isinstance(forum, discord.ForumChannel):
+            return []
+
+        active_tag = discord.utils.get(forum.available_tags, name=config.ACTIVE_TAG_NAME)
+        projects = []
+
+        async def process_thread(thread):
+            if active_tag and active_tag not in thread.applied_tags:
+                return None
+
+            tracked = await database.get_tracked_message("schedule_embed", str(thread.id))
+            if not tracked:
+                return None
+
+            try:
+                msg = await thread.fetch_message(int(tracked["message_id"]))
+                if msg.embeds:
+                    embed = msg.embeds[0]
+                    title = embed.title.replace("📅 ", "") if embed.title else thread.name
+                    deadline = ""
+                    assignees = ""
+
+                    for field in embed.fields:
+                        if field.name == "기한":
+                            deadline = field.value
+                        elif field.name == "담당자":
+                            assignees = field.value
+
+                    return {
+                        "name": title,
+                        "assignees": assignees or "-",
+                        "deadline": deadline or "-"
+                    }
+            except discord.NotFound:
+                pass
+            return None
+
+        # 아카이브된 스레드
+        async for thread in forum.archived_threads(limit=100):
+            result = await process_thread(thread)
+            if result:
+                projects.append(result)
+
+        # 활성 스레드
+        for thread in forum.threads:
+            result = await process_thread(thread)
+            if result:
+                projects.append(result)
+
+        return projects
+
+    async def update_due_table(self):
+        """진행중 과제 테이블 업데이트 (이미지)"""
+        try:
+            projects = await self.get_active_projects()
+
+            if not projects:
+                embed = discord.Embed(
+                    title="📋 진행중 과제",
+                    description="진행중인 과제가 없습니다.",
+                    color=discord.Color.orange()
+                )
+                await safe_edit_or_create(
+                    self.bot,
+                    config.DUE_TABLE_CHANNEL_ID,
+                    "due_table",
+                    embeds=embed
+                )
+            else:
+                html = build_due_table_html(projects, "📋 진행중 과제")
+                buffer = await TableRenderer.render(html)
+                file = discord.File(buffer, filename="due_table.png")
+
+                await safe_edit_or_create(
+                    self.bot,
+                    config.DUE_TABLE_CHANNEL_ID,
+                    "due_table",
+                    file=file
+                )
+        except Exception as e:
+            logger.error(f"과제 테이블 업데이트 실패: {e}")
 
     async def setup_tables(self):
         """테이블 초기 설정"""
         await self.update_task_table()
         await self.update_deadline_table()
+        await self.update_due_table()
 
     @commands.Cog.listener()
     async def on_ready(self):

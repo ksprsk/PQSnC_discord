@@ -6,6 +6,7 @@ from discord.ext import commands
 
 from config import DISCORD_TOKEN, GUILD_ID
 import database
+from table_renderer import TableRenderer
 
 # 로깅 설정
 logging.basicConfig(
@@ -39,6 +40,10 @@ async def on_ready():
     """봇이 준비되었을 때 실행"""
     logger.info(f"{bot.user} 로그인 완료!")
     logger.info(f"서버 {len(bot.guilds)}개에 연결됨")
+
+    # TableRenderer 초기화
+    await TableRenderer.init()
+    logger.info("TableRenderer 초기화 완료")
 
     await asyncio.sleep(1)  # Cog 로드 대기
 
@@ -109,6 +114,7 @@ async def refresh_tables(ctx):
     if table_views:
         await table_views.update_task_table()
         await table_views.update_deadline_table()
+        await table_views.update_due_table()
         await ctx.send("테이블 새로고침 완료!")
     else:
         await ctx.send("TableViews Cog을 찾을 수 없습니다.")
@@ -138,19 +144,24 @@ async def manual_rescan(ctx):
 
 
 async def main():
-    async with bot:
-        # 데이터베이스 초기화
-        await database.init_db()
+    try:
+        async with bot:
+            # 데이터베이스 초기화
+            await database.init_db()
 
-        # Cog 로드
-        for cog in COGS:
-            try:
-                await bot.load_extension(cog)
-                logger.info(f"Loaded: {cog}")
-            except Exception as e:
-                logger.error(f"Failed to load {cog}: {e}")
+            # Cog 로드
+            for cog in COGS:
+                try:
+                    await bot.load_extension(cog)
+                    logger.info(f"Loaded: {cog}")
+                except Exception as e:
+                    logger.error(f"Failed to load {cog}: {e}")
 
-        await bot.start(DISCORD_TOKEN)
+            await bot.start(DISCORD_TOKEN)
+    finally:
+        # TableRenderer 정리
+        await TableRenderer.close()
+        logger.info("TableRenderer 종료")
 
 
 if __name__ == "__main__":
